@@ -1,122 +1,89 @@
-"""
-Fake News Detector - Streamlit Web App
---------------------------------------
-Features:
-- News prediction
-- Confidence scores
-- File upload support
-- Clean UI
-"""
-
-import re
-import joblib
 import streamlit as st
-from PyPDF2 import PdfReader
+import pickle
+import re
 
+# =========================
+# LOAD MODEL
+# =========================
 
-# -------------------------------
-# PAGE CONFIG
-# -------------------------------
-st.set_page_config(
-    page_title="Fake News Detector",
-    page_icon="📰",
-    layout="centered",
-)
+with open("models/fake_news_model.pkl", "rb") as f:
+    model = pickle.load(f)
 
+with open("models/vectorizer.pkl", "rb") as f:
+    vectorizer = pickle.load(f)
 
-# -------------------------------
+# =========================
 # TEXT CLEANING
-# -------------------------------
-def clean_text(text: str) -> str:
+# =========================
+
+def clean_text(text):
+
     text = text.lower()
-    text = re.sub(r"[^a-zA-Z\s]", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
+
+    text = re.sub(r'[^a-zA-Z\s]', '', text)
+
+    text = re.sub(r'\s+', ' ', text)
 
     return text
 
+# =========================
+# PAGE TITLE
+# =========================
 
-# -------------------------------
-# LOAD MODEL
-# -------------------------------
-model = joblib.load("models/fake_news_model.pkl")
-
-
-# -------------------------------
-# TITLE
-# -------------------------------
 st.title("📰 AI Fake News Detector")
 
 st.write(
-    "Paste a news article or upload a text/PDF file to detect whether it is REAL or FAKE."
+    "Enter news article or upload txt file"
 )
 
-
-# -------------------------------
+# =========================
 # TEXT INPUT
-# -------------------------------
-news_input = st.text_area(
+# =========================
+
+news_text = st.text_area(
     "Enter News Article",
-    height=250,
+    height=200
 )
 
-
-# -------------------------------
+# =========================
 # FILE UPLOAD
-# -------------------------------
+# =========================
+
 uploaded_file = st.file_uploader(
     "Upload News File",
-    type=["txt", "pdf"],
+    type=["txt"]
 )
 
+# =========================
+# BUTTON
+# =========================
 
-# -------------------------------
-# READ FILE
-# -------------------------------
-if uploaded_file is not None:
-
-    if uploaded_file.type == "text/plain":
-        news_input = uploaded_file.read().decode("utf-8")
-
-    elif uploaded_file.type == "application/pdf":
-
-        pdf_reader = PdfReader(uploaded_file)
-
-        extracted_text = ""
-
-        for page in pdf_reader.pages:
-            extracted_text += page.extract_text()
-
-        news_input = extracted_text
-
-    st.success("File uploaded successfully!")
-
-
-# -------------------------------
-# PREDICTION BUTTON
-# -------------------------------
 if st.button("Detect News"):
 
-    if not news_input.strip():
-        st.warning("Please enter or upload a news article.")
+    # Read uploaded file
+    if uploaded_file is not None:
+        news_text = uploaded_file.read().decode("utf-8")
+
+    # Check empty input
+    if news_text.strip() == "":
+        st.warning("Please enter news text.")
 
     else:
 
-        cleaned = clean_text(news_input)
+        # Clean text
+        cleaned_text = clean_text(news_text)
 
-        prediction = model.predict([cleaned])[0]
+        # Convert to TF-IDF
+        vectorized_text = vectorizer.transform([cleaned_text])
 
-        probabilities = model.predict_proba([cleaned])[0]
+        # Prediction
+        prediction = model.predict(vectorized_text)
 
-        classes = model.classes_
-
+        # Result
         st.subheader("Prediction Result")
 
-        if prediction == "REAL":
-            st.success(f"Prediction: {prediction}")
+        if prediction[0] == "FAKE":
+            st.error("Prediction: FAKE")
+
         else:
-            st.error(f"Prediction: {prediction}")
-
-        st.subheader("Confidence Scores")
-
-        for label, score in zip(classes, probabilities):
-            st.write(f"{label}: {score * 100:.2f}%")
+            st.success("Prediction: REAL")
